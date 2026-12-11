@@ -121,12 +121,14 @@ def ensure_old_connector_is_disabled():
 		frappe.throw(msg)
 
 
-def _migrate_items_to_ecommerce_item(log, shopify_account=None):
-	shopify_fields = ["shopify_product_id", "shopify_variant_id"]
-
-	for field in shopify_fields:
-		if not frappe.db.exists({"doctype": "Custom Field", "fieldname": field}):
-			return
+def _migrate_items_to_ecommerce_item(log, shopify_account: str):
+	# Without the old connector's Item fields there is nothing to migrate, but the log must
+	# still be closed and the account marked, or every save of the account queues it again.
+	if not _has_old_connector_fields():
+		_finish_migration(
+			log, shopify_account, message=_("No data from the old Shopify connector to migrate.")
+		)
+		return
 
 	items = _get_items_to_migrate()
 
@@ -138,8 +140,24 @@ def _migrate_items_to_ecommerce_item(log, shopify_account=None):
 		log.save()
 		return
 
+	_finish_migration(log, shopify_account)
+
+
+def _has_old_connector_fields() -> bool:
+	"""Whether the old connector added its Shopify ID fields to Item."""
+	for fieldname in ("shopify_product_id", "shopify_variant_id"):
+		if not frappe.db.exists("Custom Field", {"dt": "Item", "fieldname": fieldname}):
+			return False
+	return True
+
+
+def _finish_migration(log, shopify_account: str, message: str | None = None) -> None:
+	# set_value, not save: an internal flag, and the account's save hooks can call Shopify
+	# (webhook registration, OAuth token)
 	frappe.db.set_value(ACCOUNT_DOCTYPE, shopify_account, "is_old_data_migrated", 1)
 	log.status = "Success"
+	if message:
+		log.message = message
 	log.save()
 
 
