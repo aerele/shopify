@@ -13,7 +13,11 @@ from frappe.utils.password import get_decrypted_password, set_encrypted_password
 from shopify_integration.patches import migrate_shopify_setting_to_account as migration
 from shopify_integration.shopify.constants import ACCOUNT_DOCTYPE, EVENT_MAPPER, MODULE_NAME
 from shopify_integration.shopify.order import get_tax_account_head
-from shopify_integration.shopify.utils import get_default_account, resolve_account
+from shopify_integration.shopify.utils import (
+	_migrate_items_to_ecommerce_item,
+	get_default_account,
+	resolve_account,
+)
 
 ACCOUNT_MODULE = "shopify_integration.shopify.doctype.shopify_account.shopify_account"
 
@@ -616,3 +620,32 @@ class TestSettingMigration(IntegrationTestCase):
 		migration.execute()
 
 		self.assertEqual(frappe.db.count(ACCOUNT_DOCTYPE), accounts)
+
+
+class TestOldConnectorMigration(IntegrationTestCase):
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def test_migration_without_old_connector_closes_its_log(self):
+		# a site that never ran the old connector; rolled back with the test
+		frappe.db.delete(
+			"Custom Field", {"dt": "Item", "fieldname": ["in", ["shopify_product_id", "shopify_variant_id"]]}
+		)
+		account = make_account("no-old-connector", is_old_data_migrated=0)
+		# not create_shopify_log: it commits, and the log would outlive the test's rollback;
+		# ignore_permissions as the job writes this system log, not a user
+		log = frappe.get_doc(
+			{
+				"doctype": "Ecommerce Integration Log",
+				"integration": MODULE_NAME,
+				"status": "Queued",
+				"method": "shopify_integration.shopify.utils.migrate_from_old_connector",
+				"shopify_account": account.name,
+			}
+		).insert(ignore_permissions=True)
+
+		_migrate_items_to_ecommerce_item(log, shopify_account=account.name)
+
+		log.reload()
+		self.assertEqual(log.status, "Success")
+		self.assertEqual(frappe.db.get_value(ACCOUNT_DOCTYPE, account.name, "is_old_data_migrated"), 1)
