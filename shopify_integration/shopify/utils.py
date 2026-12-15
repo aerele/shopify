@@ -126,6 +126,7 @@ def _migrate_items_to_ecommerce_item(log, shopify_account=None):
 
 	for field in shopify_fields:
 		if not frappe.db.exists({"doctype": "Custom Field", "fieldname": field}):
+			_finish_migration(log, shopify_account, _("No data from the old Shopify connector to migrate."))
 			return
 
 	items = _get_items_to_migrate()
@@ -138,8 +139,14 @@ def _migrate_items_to_ecommerce_item(log, shopify_account=None):
 		log.save()
 		return
 
+	_finish_migration(log, shopify_account)
+
+
+def _finish_migration(log, shopify_account: str | None, message: str | None = None) -> None:
 	frappe.db.set_value(ACCOUNT_DOCTYPE, shopify_account, "is_old_data_migrated", 1)
 	log.status = "Success"
+	if message:
+		log.message = message
 	log.save()
 
 
