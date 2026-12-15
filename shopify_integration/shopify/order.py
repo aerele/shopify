@@ -772,12 +772,13 @@ query oldOrders($query: String!, $limit: Int!, $cursor: String) {
 					}
 				}
 			}
-			pageInfo {
-				hasNextPage
-				endCursor
-			}
+		}
+		pageInfo {
+			hasNextPage
+			endCursor
 		}
 	}
+}
 """
 
 
