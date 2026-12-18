@@ -1,4 +1,5 @@
 import frappe
+from ecommerce_core.utils.taxation import copy_item_wise_tax_details
 from erpnext.selling.doctype.sales_order.mapper import make_sales_invoice
 from frappe.utils import cint, cstr, flt, getdate, nowdate
 
@@ -80,6 +81,7 @@ def create_sales_invoice(shopify_order, setting, so) -> tuple[str, str]:
 	sales_invoice.naming_series = setting.sales_invoice_series or "SI-Shopify-"
 	sales_invoice.flags.ignore_mandatory = True
 	set_cost_center(sales_invoice.items, setting.cost_center)
+	copy_item_wise_tax_details(sales_invoice, so.name)
 	sales_invoice.insert(ignore_mandatory=True)
 	sales_invoice.submit()
 	if sales_invoice.grand_total > 0:

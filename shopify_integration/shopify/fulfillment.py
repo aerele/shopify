@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import frappe
+from ecommerce_core.utils.taxation import copy_item_wise_tax_details
 from erpnext.selling.doctype.sales_order.mapper import make_delivery_note
 from frappe.utils import cint, cstr, getdate
 
@@ -90,6 +91,7 @@ def create_delivery_note(shopify_order, setting, so) -> tuple[str, str]:
 			dn.items, fulfillment.get("line_items"), setting, fulfillment.get("location_id")
 		)
 		dn.flags.ignore_mandatory = True
+		copy_item_wise_tax_details(dn, so.name)
 		dn.save()
 		dn.submit()
 

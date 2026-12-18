@@ -3,7 +3,11 @@ from typing import Literal
 
 import frappe
 from ecommerce_core.utils.price_list import get_dummy_price_list
-from ecommerce_core.utils.taxation import get_dummy_tax_category
+from ecommerce_core.utils.taxation import (
+	ITEM_WISE_TAX_KEY,
+	get_dummy_tax_category,
+	set_item_wise_tax_details,
+)
 from frappe import _
 from frappe.utils import cint, cstr, flt, get_datetime, getdate, nowdate
 from shopify import GraphQL
@@ -184,6 +188,7 @@ def create_sales_order(shopify_order, setting, company=None):
 			so.update({"company": company, "status": "Draft"})
 		so.flags.ignore_mandatory = True
 		so.flags.shopiy_order_json = json.dumps(shopify_order)
+		set_item_wise_tax_details(so)
 		so.save(ignore_permissions=True)
 		so.submit()
 
@@ -404,7 +409,7 @@ def get_order_taxes(shopify_order, setting, items):
 					"tax_amount": tax.get("price"),
 					"included_in_print_rate": 0,
 					"cost_center": setting.cost_center,
-					"item_wise_tax_detail": {item_code: [flt(tax.get("rate")) * 100, flt(tax.get("price"))]},
+					ITEM_WISE_TAX_KEY: {item_code: [flt(tax.get("rate")) * 100, flt(tax.get("price"))]},
 					"dont_recompute_tax": 1,
 				}
 			)
@@ -419,11 +424,6 @@ def get_order_taxes(shopify_order, setting, items):
 
 	if cint(setting.consolidate_taxes):
 		taxes = consolidate_order_taxes(taxes)
-
-	for row in taxes:
-		tax_detail = row.get("item_wise_tax_detail")
-		if isinstance(tax_detail, dict):
-			row["item_wise_tax_detail"] = json.dumps(tax_detail)
 
 	return taxes
 
@@ -442,12 +442,17 @@ def consolidate_order_taxes(taxes):
 				"included_in_print_rate": 0,
 				"dont_recompute_tax": 1,
 				"tax_amount": 0,
-				"item_wise_tax_detail": {},
+				ITEM_WISE_TAX_KEY: {},
 			},
 		)
 		tax_account_wise_data[account_head]["tax_amount"] += flt(tax.get("tax_amount"))
-		if tax.get("item_wise_tax_detail"):
-			tax_account_wise_data[account_head]["item_wise_tax_detail"].update(tax["item_wise_tax_detail"])
+		item_wise_tax = tax_account_wise_data[account_head][ITEM_WISE_TAX_KEY]
+		for item_code, (rate, amount) in (tax.get(ITEM_WISE_TAX_KEY) or {}).items():
+			# the same SKU on several lines: add up its tax, else the breakup falls short of the row
+			if item_code in item_wise_tax:
+				item_wise_tax[item_code][1] += flt(amount)
+			else:
+				item_wise_tax[item_code] = [rate, flt(amount)]
 
 	return tax_account_wise_data.values()
 
@@ -534,7 +539,7 @@ def update_taxes_with_shipping_lines(taxes, shipping_lines, setting, items, taxe
 					),
 					"tax_amount": tax["price"],
 					"cost_center": setting.cost_center,
-					"item_wise_tax_detail": {
+					ITEM_WISE_TAX_KEY: {
 						setting.shipping_item: [flt(tax.get("rate")) * 100, flt(tax.get("price"))]
 					}
 					if shipping_as_item
