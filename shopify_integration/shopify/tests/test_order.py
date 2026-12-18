@@ -5,10 +5,11 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import frappe
+from ecommerce_core.utils.taxation import ITEM_WISE_TAX_KEY
 from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, nowdate
 
-from shopify_integration.shopify.order import _analyze_all_discounts, get_order_items
+from shopify_integration.shopify.order import _analyze_all_discounts, get_order_items, get_order_taxes
 
 
 class TestOrder(IntegrationTestCase):
@@ -346,3 +347,88 @@ class TestDiscountAllocation(TestCase):
 		self.assertTrue(item_disc["has_item_level_discount"])
 		self.assertEqual(item_disc["item_discount_type"], "fixed_amount")
 		self.assertEqual(item_disc["item_discount_amount"], 10.00)
+
+
+class TestOrderTaxes(TestCase):
+	"""get_order_taxes() keeps each item's tax in the internal key that seeds the item-wise breakup."""
+
+	@staticmethod
+	def get_taxes(consolidate_taxes=0):
+		setting = frappe._dict(cost_center="Main - TC", consolidate_taxes=consolidate_taxes)
+		order = {
+			"taxes_included": False,
+			"shipping_lines": [],
+			"line_items": [
+				{"id": "1", "tax_lines": [{"title": "CGST", "rate": 0.09, "price": 9.0}]},
+				{"id": "2", "tax_lines": [{"title": "CGST", "rate": 0.09, "price": 18.0}]},
+			],
+		}
+		with (
+			patch(
+				"shopify_integration.shopify.order.get_item_code",
+				side_effect=lambda line, _setting: f"ITEM-{line['id']}",
+			),
+			patch("shopify_integration.shopify.order.get_tax_account_head", return_value="CGST - TC"),
+			patch("shopify_integration.shopify.order.get_tax_account_description", return_value=None),
+		):
+			return list(get_order_taxes(order, setting, []))
+
+	def test_tax_rows_carry_item_wise_breakup(self):
+		taxes = self.get_taxes()
+
+		self.assertEqual(
+			[tax[ITEM_WISE_TAX_KEY] for tax in taxes], [{"ITEM-1": [9.0, 9.0]}, {"ITEM-2": [9.0, 18.0]}]
+		)
+		self.assertTrue(all("item_wise_tax_detail" not in tax for tax in taxes))
+
+	def test_consolidated_taxes_merge_item_wise_breakup(self):
+		taxes = self.get_taxes(consolidate_taxes=1)
+
+		self.assertEqual(len(taxes), 1)
+		self.assertAlmostEqual(taxes[0]["tax_amount"], 27.0)
+		self.assertEqual(taxes[0][ITEM_WISE_TAX_KEY], {"ITEM-1": [9.0, 9.0], "ITEM-2": [9.0, 18.0]})
+
+	def test_consolidation_adds_up_the_tax_of_a_sku_on_several_lines(self):
+		"""Regression test: a second line of the same SKU replaced the first one's tax in the
+		consolidated breakup, so it fell short of the tax row and the order failed to save."""
+		setting = frappe._dict(cost_center="Main - TC", consolidate_taxes=1)
+		order = {
+			"taxes_included": False,
+			"shipping_lines": [],
+			"line_items": [
+				{"id": "1", "tax_lines": [{"title": "CGST", "rate": 0.09, "price": 9.0}]},
+				{"id": "2", "tax_lines": [{"title": "CGST", "rate": 0.09, "price": 18.0}]},
+			],
+		}
+		with (
+			patch("shopify_integration.shopify.order.get_item_code", return_value="ITEM-1"),
+			patch("shopify_integration.shopify.order.get_tax_account_head", return_value="CGST - TC"),
+			patch("shopify_integration.shopify.order.get_tax_account_description", return_value=None),
+		):
+			taxes = list(get_order_taxes(order, setting, []))
+
+		self.assertAlmostEqual(taxes[0]["tax_amount"], 27.0)
+		self.assertEqual(taxes[0][ITEM_WISE_TAX_KEY], {"ITEM-1": [9.0, 27.0]})
+
+	def test_shipping_charge_looks_up_its_account_with_the_setting(self):
+		"""A shipping charge billed as a tax row resolves its account and description from the setting."""
+		setting = frappe._dict(cost_center="Main - TC", consolidate_taxes=0, add_shipping_as_item=0)
+		order = {
+			"taxes_included": False,
+			"line_items": [],
+			"shipping_lines": [{"title": "Standard", "price": 50.0, "tax_lines": []}],
+		}
+		with (
+			patch(
+				"shopify_integration.shopify.order.get_tax_account_head", return_value="Shipping - TC"
+			) as account_head,
+			patch(
+				"shopify_integration.shopify.order.get_tax_account_description", return_value=None
+			) as description,
+		):
+			taxes = list(get_order_taxes(order, setting, []))
+
+		account_head.assert_called_once_with(order["shipping_lines"][0], setting, charge_type="shipping")
+		description.assert_called_once_with(order["shipping_lines"][0], setting)
+		self.assertEqual(taxes[0]["account_head"], "Shipping - TC")
+		self.assertAlmostEqual(taxes[0]["tax_amount"], 50.0)
