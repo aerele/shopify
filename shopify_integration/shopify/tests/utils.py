@@ -12,9 +12,44 @@ from frappe.tests import IntegrationTestCase
 from pyactiveresource.activeresource import ActiveResource
 from pyactiveresource.testing import http_fake
 
-from shopify_integration.shopify.constants import ACCOUNT_DOCTYPE, API_VERSION
+from shopify_integration.shopify.constants import ACCOUNT_DOCTYPE, API_VERSION, SYNC_DOCTYPE
 
 TEST_SHOPIFY_URL = "frappetest.myshopify.com"
+
+
+def save_metafield_sync(
+	shopify_account: str, metafield_rows=(), metaobject_rows=(), metaobject_field_rows=()
+):
+	"""Replace a store's metafield / metaobject / metaobject field mapping rows.
+	Webhook registration is patched out (it calls Shopify): every missing topic is taken as added."""
+	if frappe.db.exists(SYNC_DOCTYPE, shopify_account):
+		sync = frappe.get_doc(SYNC_DOCTYPE, shopify_account)
+	else:
+		sync = frappe.new_doc(SYNC_DOCTYPE)
+		sync.shopify_account = shopify_account
+
+	sync.metafield_mapping = []
+	sync.metaobject_mapping = []
+	sync.metaobject_field_mapping = []
+	for table, rows in (("metafield_mapping", metafield_rows), ("metaobject_mapping", metaobject_rows)):
+		for row in rows:
+			sync.append(table, row)
+	for row in metaobject_field_rows:
+		sync.append("metaobject_field_mapping", row)
+
+	with (
+		patch(
+			"shopify_integration.shopify.doctype.shopify_account.shopify_account.ShopifyAccount.add_webhooks",
+			lambda self, topics, filters=None: topics,
+		),
+		patch(
+			"shopify_integration.shopify.doctype.shopify_account.shopify_account.ShopifyAccount.update_webhook_filters",
+			lambda self, filters: [],
+		),
+	):
+		sync.save(ignore_permissions=True)
+	return sync
+
 
 # Following code is adapted from Shopify python api under MIT license with minor changes.
 

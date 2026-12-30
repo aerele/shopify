@@ -45,7 +45,10 @@ required_apps = ["ecommerce_core"]
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Item": "public/js/item.js"}
+doctype_js = {
+	"Item": "public/js/item.js",
+	"Shopify Account": "public/js/shopify_metafield_mapping.js",
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -158,6 +161,12 @@ scheduler_events = {
 	"all": ["shopify_integration.shopify.inventory.update_inventory_on_shopify"],
 	"hourly": [
 		"shopify_integration.shopify.order.sync_old_orders",
+		"shopify_integration.shopify.metafields.refresh_recent_order_metafields",
+		"shopify_integration.shopify.metafields.refresh_recent_customer_metafields",
+		"shopify_integration.shopify.metafields.sync_metaobject_entries",
+	],
+	"hourly_long": [
+		"shopify_integration.shopify.metafields.refresh_recently_updated_products",
 	],
 }
 

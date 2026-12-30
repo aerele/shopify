@@ -63,7 +63,9 @@
   "old_orders_from",
   "old_orders_to",
   "is_old_data_migrated",
-  "last_inventory_sync"
+  "last_inventory_sync",
+  "metafields_tab",
+  "metafields_html"
  ],
  "fields": [
   {
@@ -440,12 +442,23 @@
    "fieldtype": "Link",
    "label": "Default Shipping Charges Account",
    "options": "Account"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "metafields_tab",
+   "fieldtype": "Tab Break",
+   "label": "Metafields"
+  },
+  {
+   "fieldname": "metafields_html",
+   "fieldtype": "HTML",
+   "label": "Metafield Mapping"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 0,
  "links": [],
- "modified": "2026-10-26 15:00:00.000000",
+ "modified": "2026-12-07 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shopify",
  "name": "Shopify Account",

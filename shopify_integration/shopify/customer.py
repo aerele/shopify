@@ -1,5 +1,6 @@
 from typing import Any
 
+import frappe
 from ecommerce_core.controllers.customer import EcommerceCustomer
 from frappe.utils import cstr, validate_phone_number
 
@@ -8,6 +9,7 @@ from shopify_integration.shopify.constants import (
 	CUSTOMER_ID_FIELD,
 	MODULE_NAME,
 )
+from shopify_integration.shopify.metafields import sync_metafields_to_doc
 from shopify_integration.shopify.utils import get_default_account, get_shopify_account
 
 
@@ -25,6 +27,14 @@ class ShopifyCustomer(EcommerceCustomer):
 
 		customer_group = self.setting.customer_group
 		super().sync_customer(customer_name, customer_group)
+
+		sync_metafields_to_doc(
+			"Customer",
+			frappe.db.get_value("Customer", {CUSTOMER_ID_FIELD: self.customer_id}),
+			"Customer",
+			self.customer_id,
+			shopify_account=self.setting.name,
+		)
 
 		billing_address = customer.get("billing_address", {}) or customer.get("default_address")
 		shipping_address = customer.get("shipping_address", {})

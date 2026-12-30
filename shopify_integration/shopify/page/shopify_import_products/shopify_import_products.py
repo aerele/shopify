@@ -11,6 +11,7 @@ from shopify import GraphQL
 
 from shopify_integration.shopify.connection import temp_shopify_session
 from shopify_integration.shopify.constants import ACCOUNT_DOCTYPE, MODULE_NAME
+from shopify_integration.shopify.metafields import sync_product_metafields
 from shopify_integration.shopify.product import ShopifyProduct
 from shopify_integration.shopify.utils import get_account_name, get_default_account
 
@@ -265,6 +266,9 @@ def _resync_product(product, shopify_account: str | None = None):
 			variant_id = _gid_to_id((edge.get("node") or {}).get("id"))
 			shopify_product = ShopifyProduct(product, variant_id=variant_id, shopify_account=shopify_account)
 			shopify_product.sync_product()
+
+		account = get_account_name(shopify_account) or get_default_account().name
+		sync_product_metafields(product, shopify_account=account)
 
 		return True
 	except Exception:

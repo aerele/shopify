@@ -13,12 +13,14 @@ from shopify_integration.shopify.constants import (
 	ACCOUNT_DOCTYPE,
 	CUSTOMER_ID_FIELD,
 	EVENT_MAPPER,
+	ORDER_ACCOUNT_FIELD,
 	ORDER_ID_FIELD,
 	ORDER_ITEM_DISCOUNT_FIELD,
 	ORDER_NUMBER_FIELD,
 	ORDER_STATUS_FIELD,
 )
 from shopify_integration.shopify.customer import ShopifyCustomer
+from shopify_integration.shopify.metafields import sync_metafields_to_doc
 from shopify_integration.shopify.product import create_items_if_not_exist, get_item_code
 from shopify_integration.shopify.utils import (
 	create_shopify_log,
@@ -94,6 +96,10 @@ def reconcile_existing_order(order, request_id=None, shopify_account=None):
 
 		setting = resolve_account(shopify_account, request_id)
 
+		sync_metafields_to_doc(
+			"Sales Order", sales_order.name, "Order", order.get("id"), shopify_account=setting.name
+		)
+
 		if order.get("financial_status") == "paid":
 			create_sales_invoice(order, setting, sales_order)
 
@@ -159,6 +165,7 @@ def create_sales_order(shopify_order, setting, company=None):
 			"naming_series": setting.sales_order_series or "SO-Shopify-",
 			ORDER_ID_FIELD: str(shopify_order.get("id")),
 			ORDER_NUMBER_FIELD: shopify_order.get("name"),
+			ORDER_ACCOUNT_FIELD: setting.name,
 			"customer": customer,
 			"transaction_date": getdate(shopify_order.get("created_at")) or nowdate(),
 			"delivery_date": getdate(shopify_order.get("created_at")) or nowdate(),
@@ -182,10 +189,15 @@ def create_sales_order(shopify_order, setting, company=None):
 
 		if company:
 			so.update({"company": company, "status": "Draft"})
+
 		so.flags.ignore_mandatory = True
 		so.flags.shopiy_order_json = json.dumps(shopify_order)
 		so.save(ignore_permissions=True)
 		so.submit()
+
+		sync_metafields_to_doc(
+			"Sales Order", so.name, "Order", shopify_order.get("id"), shopify_account=setting.name
+		)
 
 		if shopify_order.get("note"):
 			so.add_comment(text=f"Order Note: {shopify_order.get('note')}")

@@ -1,14 +1,57 @@
 # Copyright (c) 2021, Frappe and Contributors
 # See LICENSE
 
+from typing import ClassVar
+
 import frappe
 
 from shopify_integration.shopify.product import ShopifyProduct
 
-from .utils import TestCase
+from .utils import TestCase, save_metafield_sync
 
 
 class TestProduct(TestCase):
+	# fabric's custom field is pre-created here rather than during a test:
+	# create_custom_fields issues DDL mid-test, which implicitly commits the
+	# test transaction and leaks rows into later tests
+	FABRIC_MAPPING: ClassVar[dict] = {
+		"shopify_resource": "Product",
+		"namespace": "custom",
+		"key": "fabric",
+		"erpnext_fieldname": "custom_shopify_fabric",
+	}
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+		create_custom_fields(
+			{"Item": [{"fieldname": "custom_shopify_fabric", "label": "Fabric", "fieldtype": "Data"}]}
+		)
+
+	def setUp(self):
+		# the integration log commits, so a product synced by an earlier test or module outlives it
+		super().setUp()
+		self._clear_state()
+
+	def _add_fabric_mapping(self):
+		save_metafield_sync(self.shopify_account, [self.FABRIC_MAPPING])
+		# this TestCase has no per-test rollback - restore the shared state
+		self.addCleanup(self._clear_state)
+
+	def _clear_state(self):
+		"""Remove this test's Item / Ecommerce Item / mapping rows so later
+		tests in the class (e.g. test_sync_single_product, which must create
+		the product itself) start from a clean slate."""
+		for name in frappe.get_all(
+			"Ecommerce Item", filters={"integration_item_code": "6732194021530"}, pluck="name"
+		):
+			frappe.delete_doc("Ecommerce Item", name, force=True, ignore_permissions=True)
+		if frappe.db.exists("Item", "6732194021530"):
+			frappe.delete_doc("Item", "6732194021530", force=True, ignore_permissions=True)
+		save_metafield_sync(self.shopify_account)
+
 	def test_sync_single_product(self):
 		self.fake_graphql("single_product_gql")
 
@@ -24,6 +67,39 @@ class TestProduct(TestCase):
 
 		ecommerce_item_exists = frappe.db.exists("Ecommerce Item", {"erpnext_item_code": item.name})
 		self.assertTrue(bool(ecommerce_item_exists))
+
+	def test_sync_product_with_metafields(self):
+		self._add_fabric_mapping()
+
+		self.fake_graphql("single_product_gql")
+
+		product = ShopifyProduct(product_id="6732194021530", variant_id="39933951901850")
+		product.sync_product()
+
+		item = product.get_erpnext_item()
+		self.assertEqual(frappe.db.get_value("Item", item.name, "custom_shopify_fabric"), "100% Cotton")
+
+	def test_resync_product_refreshes_metafields(self):
+		"""Items imported before a mapping existed never got the value; syncing
+		a linked product again must refresh it instead of skipping."""
+		self._add_fabric_mapping()
+
+		self.fake_graphql("single_product_gql")
+		product = ShopifyProduct(product_id="6732194021530", variant_id="39933951901850")
+		product.sync_product()
+
+		item = product.get_erpnext_item()
+		self.assertEqual(frappe.db.get_value("Item", item.name, "custom_shopify_fabric"), "100% Cotton")
+
+		# simulate the item having been synced before the mapping existed
+		frappe.db.set_value("Item", item.name, "custom_shopify_fabric", "")
+
+		# re-syncing the already-linked product refreshes the value
+		self.fake_graphql("single_product_gql")
+		resync = ShopifyProduct(product_id="6732194021530")
+		resync.sync_product()
+
+		self.assertEqual(frappe.db.get_value("Item", item.name, "custom_shopify_fabric"), "100% Cotton")
 
 	def test_sync_product_with_variants(self):
 		self.fake_graphql("variant_product_gql")
