@@ -243,7 +243,9 @@ def get_callback_url() -> str:
 
 # Shopify calls this webhook endpoint without a session; every request is verified with
 # the HMAC signature of the store it claims to come from before anything is processed.
-@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
+@frappe.whitelist(  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
+	allow_guest=True, methods=["POST"], rate_limit=None
+)
 def store_request_data() -> None:
 	"""Validate and enqueue webhooks of the account they belong to."""
 	if frappe.request:
