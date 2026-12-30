@@ -1,0 +1,57 @@
+{
+ "actions": [],
+ "creation": "2026-11-27 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "definition_name",
+  "metaobject_type",
+  "column_break_erpnext",
+  "erpnext_doctype"
+ ],
+ "fields": [
+  {
+   "columns": 3,
+   "fieldname": "definition_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Metaobject",
+   "read_only": 1
+  },
+  {
+   "columns": 3,
+   "fieldname": "metaobject_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Type",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_erpnext",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 4,
+   "description": "A regular DocType gets one record per entry. A child table DocType holds the entries as rows of a Table field.",
+   "fieldname": "erpnext_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "ERPNext DocType",
+   "options": "DocType"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Shopify",
+ "name": "Shopify Metaobject Mapping",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

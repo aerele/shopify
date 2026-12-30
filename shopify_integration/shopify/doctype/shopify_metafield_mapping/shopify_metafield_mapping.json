@@ -1,0 +1,106 @@
+{
+ "actions": [],
+ "creation": "2026-11-10 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "shopify_resource",
+  "definition_name",
+  "namespace",
+  "key",
+  "shopify_type",
+  "metaobject_type",
+  "column_break_erpnext",
+  "erpnext_fieldname",
+  "unit",
+  "copy_fields"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "shopify_resource",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Resource",
+   "options": "Product\nVariant\nOrder\nCustomer",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "columns": 3,
+   "fieldname": "definition_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Metafield",
+   "read_only": 1
+  },
+  {
+   "fieldname": "namespace",
+   "fieldtype": "Data",
+   "label": "Namespace",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "key",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Key",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "shopify_type",
+   "fieldtype": "Data",
+   "label": "Type",
+   "read_only": 1
+  },
+  {
+   "description": "For a metaobject reference: the metaobject type it points to.",
+   "fieldname": "metaobject_type",
+   "fieldtype": "Data",
+   "label": "Metaobject Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_erpnext",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 3,
+   "description": "Field on the Item / Sales Order / Customer that stores this metafield's value.",
+   "fieldname": "erpnext_fieldname",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "ERPNext Field"
+  },
+  {
+   "description": "For a measurement: the unit a number field stores it in (cm, kg, l...). Empty keeps Shopify's unit, which only a text field may do.",
+   "fieldname": "unit",
+   "fieldtype": "Data",
+   "label": "Unit",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "For a metaobject reference: copy the entry's fields into fields of the document itself (set per field under Metaobject Fields) instead of storing the reference.",
+   "fieldname": "copy_fields",
+   "fieldtype": "Check",
+   "label": "Copy Metaobject Fields",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-04 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Shopify",
+ "name": "Shopify Metafield Mapping",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

@@ -1,0 +1,95 @@
+{
+ "actions": [],
+ "autoname": "field:shopify_account",
+ "creation": "2026-11-13 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "shopify_account",
+  "storage_section",
+  "metafield_mapping",
+  "metaobject_mapping",
+  "metaobject_field_mapping",
+  "products_checked_until"
+ ],
+ "fields": [
+  {
+   "description": "The store whose metafields this page maps. Each store has its own.",
+   "fieldname": "shopify_account",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Shopify Account",
+   "options": "Shopify Account",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "storage_section",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "label": "Mapping Rows"
+  },
+  {
+   "cannot_add_rows": 1,
+   "description": "The store's mapped metafields and the ERPNext field each one is stored in. Unmapped definitions are not stored: the page lists them from Shopify.",
+   "fieldname": "metafield_mapping",
+   "fieldtype": "Table",
+   "hidden": 1,
+   "label": "Metafield Definitions",
+   "options": "Shopify Metafield Mapping"
+  },
+  {
+   "cannot_add_rows": 1,
+   "description": "Metaobjects whose entries fill a Table (rows) or a Link field (records). Set from each metafield's dialog.",
+   "fieldname": "metaobject_mapping",
+   "fieldtype": "Table",
+   "hidden": 1,
+   "label": "Metaobject Definitions",
+   "options": "Shopify Metaobject Mapping"
+  },
+  {
+   "cannot_add_rows": 1,
+   "description": "The ERPNext field each field of a mapped metaobject is stored in. Skipped fields are not stored.",
+   "fieldname": "metaobject_field_mapping",
+   "fieldtype": "Table",
+   "hidden": 1,
+   "label": "Metaobject Fields",
+   "options": "Shopify Metaobject Field Mapping"
+  },
+  {
+   "description": "Products updated in Shopify up to this time have had their metafields re-read: Shopify sends no webhook when only a variant metafield changes.",
+   "fieldname": "products_checked_until",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Products Checked Until",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 0,
+ "links": [],
+ "modified": "2026-12-08 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Shopify",
+ "name": "Shopify Metafield Sync",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "shopify_account"
+}

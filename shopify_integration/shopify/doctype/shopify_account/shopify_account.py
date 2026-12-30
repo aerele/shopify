@@ -14,14 +14,16 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import get_datetime
 from shopify import GraphQL
 
-from shopify_integration.shopify import connection
+from shopify_integration.shopify import connection, metafields
 from shopify_integration.shopify.constants import (
+	ACCOUNT_DOCTYPE,
 	ADDRESS_ID_FIELD,
 	AUTH_METHOD_OAUTH,
 	AUTH_METHOD_STATIC,
 	CUSTOMER_ID_FIELD,
 	FULLFILLMENT_ID_FIELD,
 	ITEM_SELLING_RATE_FIELD,
+	ORDER_ACCOUNT_FIELD,
 	ORDER_ID_FIELD,
 	ORDER_ITEM_DISCOUNT_FIELD,
 	ORDER_NUMBER_FIELD,
@@ -53,6 +55,14 @@ query locations($first: Int!, $after: String) {
 	}
 }
 """
+
+
+def _webhook_row(webhook: dict) -> dict:
+	return {
+		"webhook_id": _gid_to_id(webhook.get("id")),
+		"method": webhook.get("topic"),
+		"webhook_filter": webhook.get("filter"),
+	}
 
 
 def _gid_to_id(gid) -> str:
@@ -251,13 +261,16 @@ class ShopifyAccount(SettingController):
 		import requests
 
 		if self.is_enabled() and not self.webhooks:
-			if self.authentication_method == AUTH_METHOD_OAUTH:
-				password = self._get_or_generate_oauth_token()
-			else:
-				password = self._get_secret("password")
+			password = self._api_password()
 
 			try:
-				new_webhooks = connection.register_webhooks(self.shopify_url, password)
+				extra_topics = metafields.get_metafield_refresh_topics(shopify_account=self.name)
+				new_webhooks = connection.register_webhooks(
+					self.shopify_url,
+					password,
+					extra_topics=extra_topics,
+					filters=metafields.get_metafield_webhook_filters(shopify_account=self.name),
+				)
 			except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
 				create_shopify_log(
 					status="Warning",
@@ -270,7 +283,9 @@ class ShopifyAccount(SettingController):
 				)
 				return
 
-			if self.authentication_method == AUTH_METHOD_OAUTH and len(new_webhooks) < len(WEBHOOK_EVENTS):
+			if self.authentication_method == AUTH_METHOD_OAUTH and len(new_webhooks) < len(
+				WEBHOOK_EVENTS
+			) + len(extra_topics):
 				# A short result usually means the token lacks the scopes its app
 				# version now requires (scopes are fixed at token issue). Drop it so
 				# the retry after fixing the app in the Dev Dashboard re-mints.
@@ -291,9 +306,7 @@ class ShopifyAccount(SettingController):
 				frappe.throw(msg)
 
 			for webhook in new_webhooks:
-				self.append(
-					"webhooks", {"webhook_id": _gid_to_id(webhook.get("id")), "method": webhook.get("topic")}
-				)
+				self.append("webhooks", _webhook_row(webhook))
 
 		elif not self.is_enabled():
 			try:
@@ -316,6 +329,41 @@ class ShopifyAccount(SettingController):
 				)
 
 			self.webhooks = list()  # remove all webhooks
+
+	def _api_password(self) -> str:
+		if self.authentication_method == AUTH_METHOD_OAUTH:
+			return self._get_or_generate_oauth_token()
+		return self._get_secret("password")
+
+	def add_webhooks(self, topics: list[str], filters: dict[str, str] | None = None) -> list[str]:
+		"""Subscribe to more topics, leaving the registered webhooks untouched. Returns the topics added."""
+		added = []
+		for webhook in connection.create_webhooks(self.shopify_url, self._api_password(), topics, filters):
+			row = self.append("webhooks", _webhook_row(webhook))
+			row.db_insert()
+			added.append(row.method)
+		return added
+
+	def update_webhook_filters(self, filters: dict[str, str]) -> list[str]:
+		"""Point registered subscriptions at new filters. Returns the topics Shopify refused."""
+		stale = [
+			row
+			for row in self.webhooks
+			if row.method in filters and (row.webhook_filter or "") != filters[row.method]
+		]
+		if not stale:
+			return []
+
+		password = self._api_password()
+		refused = []
+		for row in stale:
+			if connection.update_webhook_filter(
+				self.shopify_url, password, row.webhook_id, filters[row.method]
+			):
+				row.db_set("webhook_filter", filters[row.method])
+			else:
+				refused.append(row.method)
+		return refused
 
 	def _validate_warehouse_links(self):
 		for wh_map in self.shopify_warehouse_mapping:
@@ -433,6 +481,16 @@ def setup_custom_fields():
 				insert_after=ORDER_NUMBER_FIELD,
 				read_only=1,
 				print_hide=1,
+			),
+			dict(
+				fieldname=ORDER_ACCOUNT_FIELD,
+				label="Shopify Account",
+				fieldtype="Link",
+				options=ACCOUNT_DOCTYPE,
+				insert_after=ORDER_STATUS_FIELD,
+				read_only=1,
+				print_hide=1,
+				no_copy=1,
 			),
 		],
 		"Sales Order Item": [
