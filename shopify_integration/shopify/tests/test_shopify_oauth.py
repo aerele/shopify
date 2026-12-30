@@ -16,6 +16,7 @@ from shopify_integration.shopify.constants import (
 	ACCOUNT_DOCTYPE,
 	AUTH_METHOD_OAUTH,
 	AUTH_METHOD_STATIC,
+	WEBHOOK_EVENTS,
 )
 from shopify_integration.shopify.doctype.shopify_account.shopify_account import ShopifyAccount
 
@@ -773,30 +774,24 @@ class TestShopifyAccountAuth(unittest.TestCase):
 		mock_invalidate.assert_called_once_with(setting)
 		self.assertEqual(len(setting.webhooks), 1)
 
+	@patch("shopify_integration.shopify.metafields.get_metafield_refresh_topics", return_value=[])
 	@patch("shopify_integration.shopify.doctype.shopify_account.shopify_account.create_shopify_log")
 	@patch("shopify_integration.shopify.connection.register_webhooks")
 	@patch("shopify_integration.shopify.oauth.invalidate_cached_token")
-	def test_full_registration_keeps_cached_token(self, mock_invalidate, mock_register, mock_log):
+	def test_full_registration_keeps_cached_token(
+		self, mock_invalidate, mock_register, mock_log, mock_topics
+	):
 		setting = self._make_setting(authentication_method=AUTH_METHOD_OAUTH, client_id="cid")
 		setting._get_or_generate_oauth_token = lambda: "good_token"
 		mock_register.return_value = [
 			{"id": f"gid://shopify/WebhookSubscription/{i}", "topic": t}
-			for i, t in enumerate(
-				[
-					"ORDERS_CREATE",
-					"ORDERS_PAID",
-					"ORDERS_FULFILLED",
-					"ORDERS_CANCELLED",
-					"ORDERS_PARTIALLY_FULFILLED",
-				],
-				1,
-			)
+			for i, t in enumerate(WEBHOOK_EVENTS, 1)
 		]
 
 		setting._handle_webhooks()
 
 		mock_invalidate.assert_not_called()
-		self.assertEqual(len(setting.webhooks), 5)
+		self.assertEqual(len(setting.webhooks), len(WEBHOOK_EVENTS))
 
 	@patch("shopify_integration.shopify.doctype.shopify_account.shopify_account.create_shopify_log")
 	@patch("shopify_integration.shopify.connection.register_webhooks")
@@ -810,6 +805,22 @@ class TestShopifyAccountAuth(unittest.TestCase):
 			setting._handle_webhooks()
 
 		mock_invalidate.assert_not_called()
+
+	def test_metafield_refresh_topics_follow_mappings(self):
+		"""Update topics are registered per resource that has mappings, deduplicated."""
+		from shopify_integration.shopify.constants import METAFIELD_REFRESH_TOPICS
+		from shopify_integration.shopify.metafields import get_metafield_refresh_topics
+
+		rows = [
+			frappe._dict(shopify_resource="Order"),
+			frappe._dict(shopify_resource="Order"),
+			frappe._dict(shopify_resource="Product"),
+		]
+
+		self.assertEqual(
+			sorted(get_metafield_refresh_topics(rows)),
+			sorted(METAFIELD_REFRESH_TOPICS["Order"] + METAFIELD_REFRESH_TOPICS["Product"]),
+		)
 
 	@patch("shopify_integration.shopify.doctype.shopify_account.shopify_account.create_shopify_log")
 	@patch("shopify_integration.shopify.connection.unregister_webhooks")
