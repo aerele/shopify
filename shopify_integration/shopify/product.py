@@ -16,6 +16,7 @@ from shopify_integration.shopify.constants import (
 	SUPPLIER_ID_FIELD,
 	WEIGHT_TO_ERPNEXT_UOM_MAP,
 )
+from shopify_integration.shopify.metafields import apply_metafields, sync_product_metafields
 from shopify_integration.shopify.utils import (
 	create_shopify_log,
 	get_account_name,
@@ -71,6 +72,9 @@ class ShopifyProduct:
 			with shopify_session(self.setting):
 				product_dict = _fetch_shopify_product(self.product_id)
 				self._make_item(product_dict)
+		elif self.variant_id:
+			return
+		sync_product_metafields(self.product_id, shopify_account=self.setting.name)
 
 	def _make_item(self, product_dict):
 		_add_weight_details(product_dict)
@@ -230,6 +234,10 @@ class ShopifyProduct:
 			"default_supplier": self._get_supplier(product_dict),
 		}
 
+		apply_metafields(
+			item_dict, "Product", product_dict.get("metafields"), shopify_account=self.setting.name
+		)
+
 		integration_item_code = product_dict["id"]  # shopify product_id
 		variant_id = product_dict.get("variant_id", "")  # shopify variant_id if has variants
 		sku = item_dict["sku"]
@@ -274,6 +282,7 @@ class ShopifyProduct:
 					"item_price": variant.get("price"),
 					"weight_unit": variant.get("weight_unit"),
 					"weight": variant.get("weight"),
+					"metafields": product_dict.get("metafields"),
 				}
 
 				for i, variant_attr in enumerate(SHOPIFY_VARIANTS_ATTR_LIST):
@@ -362,6 +371,14 @@ query product($id: ID!) {
 			name
 			values
 		}
+		metafields(first: 250) {
+			nodes {
+				namespace
+				key
+				value
+				type
+			}
+		}
 		variants(first: 100) {
 			edges {
 				node {
@@ -444,6 +461,16 @@ def _normalize_gql_product(node) -> dict:
 
 	image = node.get("featuredImage") or {}
 
+	metafields = [
+		{
+			"namespace": mf.get("namespace"),
+			"key": mf.get("key"),
+			"value": mf.get("value"),
+			"type": mf.get("type"),
+		}
+		for mf in (node.get("metafields") or {}).get("nodes") or []
+	]
+
 	return {
 		"id": _gid_to_id(node.get("id")),
 		"title": node.get("title"),
@@ -453,6 +480,7 @@ def _normalize_gql_product(node) -> dict:
 		"image": {"src": image.get("url")} if image.get("url") else None,
 		"options": node.get("options") or [],
 		"variants": variants,
+		"metafields": metafields,
 	}
 
 

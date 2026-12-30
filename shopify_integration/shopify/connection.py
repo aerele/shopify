@@ -94,14 +94,15 @@ def _get_access_token(setting):
 
 
 _WEBHOOK_CREATE_MUTATION = """
-mutation webhookSubscriptionCreate($topic: WebhookSubscriptionTopic!, $callbackUrl: URL!) {
+mutation webhookSubscriptionCreate($topic: WebhookSubscriptionTopic!, $callbackUrl: URL!, $filter: String) {
 	webhookSubscriptionCreate(
 		topic: $topic
-		webhookSubscription: {format: JSON, callbackUrl: $callbackUrl}
+		webhookSubscription: {format: JSON, callbackUrl: $callbackUrl, filter: $filter}
 	) {
 		webhookSubscription {
 			id
 			topic
+			filter
 			endpoint {
 				__typename
 				... on WebhookHttpEndpoint {
@@ -135,6 +136,21 @@ query webhookSubscriptions {
 }
 """
 
+_WEBHOOK_FILTER_UPDATE_MUTATION = """
+mutation webhookSubscriptionUpdate($id: ID!, $filter: String) {
+	webhookSubscriptionUpdate(id: $id, webhookSubscription: {filter: $filter}) {
+		webhookSubscription {
+			id
+			filter
+		}
+		userErrors {
+			field
+			message
+		}
+	}
+}
+"""
+
 _WEBHOOK_DELETE_MUTATION = """
 mutation webhookSubscriptionDelete($id: ID!) {
 	webhookSubscriptionDelete(id: $id) {
@@ -148,19 +164,31 @@ mutation webhookSubscriptionDelete($id: ID!) {
 """
 
 
-def register_webhooks(shopify_url: str, password: str) -> list[dict]:
+def register_webhooks(
+	shopify_url: str,
+	password: str,
+	extra_topics: list[str] | None = None,
+	filters: dict[str, str] | None = None,
+) -> list[dict]:
 	"""Register required webhooks with shopify and return registered webhooks."""
-	new_webhooks = []
-
 	# clear all stale webhooks matching current site url before registering new ones
 	unregister_webhooks(shopify_url, password)
+	return create_webhooks(shopify_url, password, WEBHOOK_EVENTS + (extra_topics or []), filters)
 
+
+def create_webhooks(
+	shopify_url: str, password: str, topics: list[str], filters: dict[str, str] | None = None
+) -> list[dict]:
+	"""Subscribe this site to `topics`, keeping existing subscriptions. Returns those created.
+	`filters` maps a topic to the Shopify search filter its subscription needs."""
+	filters = filters or {}
+	new_webhooks = []
 	with Session.temp(shopify_url, API_VERSION, password):
-		for topic in WEBHOOK_EVENTS:
+		for topic in topics:
 			response = json.loads(
 				GraphQL().execute(
 					_WEBHOOK_CREATE_MUTATION,
-					{"topic": topic, "callbackUrl": get_callback_url()},
+					{"topic": topic, "callbackUrl": get_callback_url(), "filter": filters.get(topic)},
 				)
 			)
 			result = response.get("data", {}).get("webhookSubscriptionCreate") or {}
@@ -187,6 +215,29 @@ def register_webhooks(shopify_url: str, password: str) -> list[dict]:
 				new_webhooks.append(webhook)
 
 	return new_webhooks
+
+
+def update_webhook_filter(shopify_url: str, password: str, webhook_id: str, webhook_filter: str) -> bool:
+	"""Change which events a subscription delivers. Returns whether Shopify accepted it."""
+	with Session.temp(shopify_url, API_VERSION, password):
+		response = json.loads(
+			GraphQL().execute(
+				_WEBHOOK_FILTER_UPDATE_MUTATION,
+				{"id": f"gid://shopify/WebhookSubscription/{webhook_id}", "filter": webhook_filter},
+			)
+		)
+	result = response.get("data", {}).get("webhookSubscriptionUpdate") or {}
+	user_errors = result.get("userErrors") or []
+	if response.get("errors") or user_errors:
+		create_shopify_log(
+			status="Error",
+			method="shopify_integration.shopify.connection.update_webhook_filter",
+			message=_("Failed to update the filter of Shopify webhook {0}.").format(webhook_id),
+			response_data=response,
+			exception=response.get("errors") or user_errors,
+		)
+		return False
+	return True
 
 
 def unregister_webhooks(shopify_url: str, password: str) -> None:
