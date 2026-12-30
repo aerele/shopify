@@ -45,9 +45,9 @@ sed -i 's/schedule:/# schedule:/g' Procfile
 sed -i 's/socketio:/# socketio:/g' Procfile
 sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 
-bench get-app "https://github.com/${frappeuser}/erpnext" --branch "$erpnextbranch" --resolve-deps
-bench get-app ecommerce_core https://github.com/aerele/ecommerce-core.git
-bench get-app shopify_integration "${GITHUB_WORKSPACE}"
+bench get-app "https://github.com/${frappeuser}/erpnext" --branch "$erpnextbranch" --resolve-deps --skip-assets
+bench get-app ecommerce_core https://github.com/aerele/ecommerce-core.git --skip-assets
+bench get-app shopify_integration "${GITHUB_WORKSPACE}" --skip-assets
 bench setup requirements --dev
 
 bench start &>> ~/frappe-bench/bench_start.log &
